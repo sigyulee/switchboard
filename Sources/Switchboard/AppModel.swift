@@ -53,6 +53,7 @@ import RecorderKit
     var usesOpenAILive = false
     var hasOpenAIKey = false
     var showLiveConsent = false
+    var openAIInstructions = ""
 
     var agentName: String {
         usesOpenAILive ? OpenAILiveWire.model : routeProfile?.agent.name ?? strings(.liveAgent)
@@ -63,6 +64,13 @@ import RecorderKit
         usesOpenAILive = enabled
         if enabled { hasOpenAIKey = (try? OpenAILiveKey.load()) != nil }
         refresh()
+    }
+
+    func sendOpenAIInstruction(_ content: String, id: String) async -> Bool {
+        guard usesOpenAILive, session.running, !content.isEmpty, content.utf8.count <= 400 else {
+            return false
+        }
+        return await pipeline.sendOpenAIInstruction(content, id: id)
     }
 
     func updateOpenAIKey(_ value: String?) throws {
@@ -131,7 +139,8 @@ import RecorderKit
         preview
             || (session.state == nil && !starting && !installing && !requiresSetup
                 && !needsRecordingFolderSetup && !recordingFolderBusy
-                && agentRunning && callerRunning && (!usesOpenAILive || hasOpenAIKey))
+                && agentRunning && callerRunning
+                && (!usesOpenAILive || (hasOpenAIKey && openAIInstructions.utf8.count <= 4_000)))
     }
     var canOpenSessionFile: Bool { !starting && !endingSession }
 
@@ -575,6 +584,8 @@ import RecorderKit
             showLiveConsent = true
             return
         }
+        let instructions =
+            usesOpenAILive ? openAIInstructions.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         let title = sessionName.trimmingCharacters(in: .whitespacesAndNewlines)
         let id = UUID()
         transcript.clearForNewSession(id: id)
@@ -598,7 +609,8 @@ import RecorderKit
                 try await session.start(
                     id: id,
                     name: title.isEmpty ? Date.now.formatted(date: .abbreviated, time: .shortened) : title,
-                    description: sessionDescription, openAIKey: key)
+                    description: sessionDescription, openAIKey: key, openAIInstructions: instructions)
+                openAIInstructions = ""
                 refresh()
             } catch {
                 let message = strings.error(error)

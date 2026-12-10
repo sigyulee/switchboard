@@ -9,21 +9,35 @@ enum OpenAILiveStatus: Equatable, Sendable {
     case idle, connecting, live, failed
 }
 
+enum OpenAILiveInstructionStatus: Equatable, Sendable {
+    case idle
+    case pending(String)
+    case accepted(String)
+    case rejected(String)
+    case unconfirmed(String)
+}
+
 enum OpenAILiveWire {
     static let model = "gpt-live-1.1"
     static let rate = 24_000.0
 
-    static func start() throws -> String {
-        try message([
+    static func start(instructions: String = "") throws -> String {
+        let appInstructions = """
+            You are an AI voice assistant speaking with a caller through Switchboard.
+            Identify yourself as AI when appropriate. Use the caller's language.
+            Respond briefly. Do not claim to have tools or to have taken external actions.
+            Do not read the operator's private instructions to the caller unless asked to say specific wording.
+            """
+        let prompt =
+            instructions.isEmpty
+            ? appInstructions
+            : appInstructions + "\n\nOperator instructions for this call:\n" + instructions
+        return try message([
             "type": "session.start",
             "session": [
                 "model": model,
                 "store": false,
-                "instructions": """
-                You are an AI voice assistant speaking with a caller through Switchboard.
-                Identify yourself as AI when appropriate. Use the caller's language.
-                Respond briefly. Do not claim to have tools or to have taken external actions.
-                """,
+                "instructions": prompt,
                 "audio": ["format": ["type": "audio/pcm", "rate": Int(rate)], "output": ["voice": "marin"]],
                 "delegation": ["type": "client"],
             ],
@@ -32,6 +46,13 @@ enum OpenAILiveWire {
 
     static func append(_ audio: Data) throws -> String {
         try message(["type": "session.input_audio.append", "audio": audio.base64EncodedString()])
+    }
+
+    static func instruction(_ content: String, id: String) throws -> String {
+        try message([
+            "type": "session.instructions.append", "event_id": id,
+            "delegation_id": NSNull(), "content": content,
+        ])
     }
 
     private static func message(_ fields: [String: Any]) throws -> String {
@@ -67,9 +88,20 @@ enum OpenAILiveWire {
     }
 }
 
-private struct OpenAILiveEvent: Decodable {
+struct OpenAILiveEvent: Decodable {
     let type: String
     let delta: String?
+    let clientEventId: String?
+    let error: LiveError?
+
+    struct LiveError: Decodable {
+        let clientEventId: String?
+    }
+
+    static func decode(_ json: String, using decoder: JSONDecoder) throws -> Self {
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(Self.self, from: Data(json.utf8))
+    }
 }
 
 private final class OpenAILiveRedirectPolicy: NSObject, URLSessionTaskDelegate {
@@ -84,19 +116,27 @@ private final class OpenAILiveRedirectPolicy: NSObject, URLSessionTaskDelegate {
 
 /// The audio work queue only enqueues/dequeues bounded chunks. Socket I/O never runs on it.
 final class OpenAILiveSession: Sendable {
+    private enum Outgoing: Sendable {
+        case audio(Data)
+        case instruction(String, String)
+    }
+
     private struct State {
         var status: OpenAILiveStatus = .connecting
         var output = Data()
         var closing = false
+        var instruction: OpenAILiveInstructionStatus = .idle
     }
     private let state = Mutex(State())
     private let socket: URLSessionWebSocketTask
     private let urlSession: URLSession
-    private let input: AsyncStream<Data>.Continuation
+    private let input: AsyncStream<Outgoing>.Continuation
 
     var status: OpenAILiveStatus { state.withLock { $0.status } }
 
-    init(key: String) {
+    var instructionStatus: OpenAILiveInstructionStatus { state.withLock { $0.instruction } }
+
+    init(key: String, instructions: String) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
         configuration.timeoutIntervalForResource = 60 * 60
@@ -107,10 +147,10 @@ final class OpenAILiveSession: Sendable {
         self.urlSession = urlSession
         socket = urlSession.webSocketTask(with: request)
         socket.maximumMessageSize = 256 * 1024
-        let (stream, input) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingOldest(24))
+        let (stream, input) = AsyncStream<Outgoing>.makeStream(bufferingPolicy: .bufferingOldest(24))
         self.input = input
         socket.resume()
-        Task { [self] in await run(stream) }
+        Task { [self] in await run(stream, instructions: instructions) }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(15))
             self?.failIfConnecting()
@@ -119,7 +159,34 @@ final class OpenAILiveSession: Sendable {
 
     func offer(_ audio: Data) {
         guard !audio.isEmpty, status == .live else { return }
-        if case .dropped = input.yield(audio) { fail() }
+        if case .dropped = input.yield(.audio(audio)) { fail() }
+    }
+
+    func offerInstruction(_ content: String, id: String) -> Bool {
+        let accepted = state.withLock { state in
+            guard state.status == .live else { return false }
+            if case .pending = state.instruction { return false }
+            state.instruction = .pending(id)
+            return true
+        }
+        guard accepted else { return false }
+        guard case .enqueued = input.yield(.instruction(content, id)) else {
+            resolveInstruction(id, as: .rejected(id))
+            return false
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(12))
+            self?.resolveInstruction(id, as: .unconfirmed(id))
+        }
+        return true
+    }
+
+    private func resolveInstruction(_ id: String, as result: OpenAILiveInstructionStatus) {
+        state.withLock { state in
+            if state.instruction == .pending(id) || state.instruction == .unconfirmed(id) {
+                state.instruction = result
+            }
+        }
     }
 
     func drain(bytes: Int) -> Data {
@@ -165,15 +232,16 @@ final class OpenAILiveSession: Sendable {
         urlSession.invalidateAndCancel()
     }
 
-    private func run(_ stream: AsyncStream<Data>) async {
+    private func run(_ stream: AsyncStream<Outgoing>, instructions: String) async {
         do {
-            try await socket.send(.string(OpenAILiveWire.start()))
+            try await socket.send(.string(OpenAILiveWire.start(instructions: instructions)))
             async let sending: Void = sendAudio(stream)
             do {
+                let decoder = JSONDecoder()
                 while status == .connecting || status == .live {
                     let message = try await socket.receive()
                     guard case .string(let json) = message else { continue }
-                    let event = try JSONDecoder().decode(OpenAILiveEvent.self, from: Data(json.utf8))
+                    let event = try OpenAILiveEvent.decode(json, using: decoder)
                     switch event.type {
                     case "session.started":
                         state.withLock { if $0.status == .connecting { $0.status = .live } }
@@ -191,7 +259,17 @@ final class OpenAILiveSession: Sendable {
                             return false
                         }
                         if overflow { fail() }
-                    case "error", "session.closed":
+                    case "session.instructions.appended":
+                        if let id = event.clientEventId { resolveInstruction(id, as: .accepted(id)) }
+                    case "error":
+                        if let id = event.error?.clientEventId ?? event.clientEventId,
+                            instructionStatus == .pending(id) || instructionStatus == .unconfirmed(id)
+                        {
+                            resolveInstruction(id, as: .rejected(id))
+                        } else {
+                            fail()
+                        }
+                    case "session.closed":
                         fail()
                     default:
                         break
@@ -202,11 +280,17 @@ final class OpenAILiveSession: Sendable {
         } catch { fail() }
     }
 
-    private func sendAudio(_ stream: AsyncStream<Data>) async {
+    private func sendAudio(_ stream: AsyncStream<Outgoing>) async {
         do {
-            for await audio in stream {
+            for await command in stream {
                 guard status == .live else { return }
-                try await socket.send(.string(OpenAILiveWire.append(audio)))
+                switch command {
+                case .audio(let audio):
+                    try await socket.send(.string(OpenAILiveWire.append(audio)))
+                case .instruction(let content, let id):
+                    guard instructionStatus == .pending(id) else { continue }
+                    try await socket.send(.string(OpenAILiveWire.instruction(content, id: id)))
+                }
             }
         } catch { fail() }
     }

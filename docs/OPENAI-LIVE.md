@@ -5,6 +5,17 @@ The OpenAI path uses the [Live primary WebSocket](https://developers.openai.com/
 not the similarly named Realtime API. The built-in prompt is for a general bilingual voice agent.
 This mode does not delegate to any external tools or claim those actions.
 
+## Giving the agent instructions
+
+- Before starting, enter the objective and any constraints under **Call instructions for OpenAI**.
+  This becomes the session’s initial developer instructions. Session name and notes are not sent.
+- During a connected call, **Guide the AI during the call** sends a separate typed instruction.
+  A status confirms whether OpenAI accepted it, not whether it followed it. This is guidance, not
+  literal playback to the caller. Rejected or unconfirmed text remains available in the current view.
+- The app does not save typed instructions to the recording or settings. A paused session resumes
+  with the original pre-call instructions, not any later additions. The agent can still act on
+  instructions in ways that show up in the call audio and local transcript.
+
 ## Design review
 
 | Area reviewed | Decision |
@@ -30,7 +41,9 @@ Use synthetic speech and an authorized test call, not a real caller's data.
 2. Connect with caller output **Caller → Switchboard**, caller microphone **Agent → Caller**,
    and headphones for monitoring. Confirm the caller hears the OpenAI reply and no external agent
    is captured or fed. Test a Korean utterance followed by an English reference number.
-3. Confirm separate caller/agent waveform and local transcript, and replay a saved recording.
+3. Enter a fictional goal before Start. Then send a different instruction during the call and
+   check that its acknowledgment appears and the caller does not hear the text played verbatim.
+   Confirm separate caller/agent waveform and local transcript, and replay a saved recording.
    Disabling local recording does not disable the explicit cloud route.
 4. Pause or end during audio output and check that both directions stop. Resume and confirm a new
    remote session. Disconnect the caller or change the audio device and verify the UI and recording.

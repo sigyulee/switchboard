@@ -48,6 +48,7 @@ struct SessionHomeView: View {
                         ready: model.usesOpenAILive ? model.hasOpenAIKey : model.agentRunning)
                 }
                 if model.usesOpenAILive {
+                    OpenAILiveInitialInstructions(text: $model.openAIInstructions)
                     Text(strings(model.hasOpenAIKey ? .livePrivacy : .liveKeyNeeded))
                         .font(typography.caption)
                         .foregroundStyle(.secondary)
@@ -151,6 +152,9 @@ struct ActiveSessionView: View {
                                         ? .liveConnected
                                         : status == .failed ? .liveFailed : .liveConnecting),
                                 kind: status == .live ? .ready : status == .failed ? .error : .progress)
+                        }
+                        if model.usesOpenAILive {
+                            OpenAILiveCallInstructions(model: model)
                         }
                         if let error = model.audio.callerError {
                             Label(

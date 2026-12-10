@@ -102,7 +102,10 @@ private struct SessionPresentation: Equatable {
         return try await task.value
     }
 
-    func start(id: UUID = UUID(), name: String, description: String, openAIKey: String? = nil) async throws {
+    func start(
+        id: UUID = UUID(), name: String, description: String, openAIKey: String? = nil,
+        openAIInstructions: String = ""
+    ) async throws {
         try await perform { [self] in
             guard state == nil else { return }
             var next = try SessionState(id: id, name: name, description: description)
@@ -114,7 +117,7 @@ private struct SessionPresentation: Equatable {
             try await pipeline.startSession(
                 directory: draft,
                 manifest: RecordingManifest(id: next.id, title: next.name, createdAt: date, owner: .manual),
-                openAIKey: openAIKey)
+                openAIKey: openAIKey, openAIInstructions: openAIInstructions)
             state = next
             directory = draft
             createdAt = date

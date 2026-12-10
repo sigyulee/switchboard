@@ -12,6 +12,7 @@ struct PipelineSnapshot: Sendable, Equatable {
     var agentReady = false
     var monitorReady = false
     var openAILiveStatus: OpenAILiveStatus = .idle
+    var openAILiveInstruction: OpenAILiveInstructionStatus = .idle
     var callerLevel: Float = 0
     var agentLevel: Float = 0
     var callerWaveform = [Float](repeating: 0, count: LiveWaveformHistory.count)
@@ -44,6 +45,7 @@ final class AudioPipeline: @unchecked Sendable {
     private var caller: AudioEndpoint?
     private var agent: AudioEndpoint?
     private var openAIKey: String?
+    private var openAIInstructions = ""
     private var openAILive: OpenAILiveSession?
     private var openAIInputConverter: SampleConverter?
     private var previousOpenAISample: Float?
@@ -184,7 +186,7 @@ final class AudioPipeline: @unchecked Sendable {
             } else if openAILive == nil && !liveRouteFailed {
                 if let converter = try? SampleConverter(from: PCM.rate, to: OpenAILiveWire.rate) {
                     openAIInputConverter = converter
-                    openAILive = OpenAILiveSession(key: key)
+                    openAILive = OpenAILiveSession(key: key, instructions: openAIInstructions)
                 } else {
                     liveRouteFailed = true
                 }
@@ -225,7 +227,10 @@ final class AudioPipeline: @unchecked Sendable {
         }
     }
 
-    func startSession(directory: URL, manifest: RecordingManifest, openAIKey: String? = nil) async throws {
+    func startSession(
+        directory: URL, manifest: RecordingManifest, openAIKey: String? = nil,
+        openAIInstructions: String = ""
+    ) async throws {
         var timebase = mach_timebase_info_data_t()
         guard mach_timebase_info(&timebase) == KERN_SUCCESS else { throw MediaFailure.invalidBuffer }
         let hostBefore = sb_host_time()
@@ -248,6 +253,7 @@ final class AudioPipeline: @unchecked Sendable {
         await work.complete { [self] in
             self.recorder = recorder
             self.openAIKey = openAIKey
+            self.openAIInstructions = openAIInstructions
             sessionID = id
             sessionClock = clock
             acceptingAfter = sb_host_seconds(sb_host_time())
@@ -275,6 +281,13 @@ final class AudioPipeline: @unchecked Sendable {
             self.recording = relaying && recording
             applyConfiguration()
             return frame
+        }
+    }
+
+    func sendOpenAIInstruction(_ content: String, id: String) async -> Bool {
+        await work.complete { [self] in
+            guard relaying, let openAILive else { return false }
+            return openAILive.offerInstruction(content, id: id)
         }
     }
 
@@ -359,6 +372,7 @@ final class AudioPipeline: @unchecked Sendable {
             recorder = nil
             sessionID = nil
             openAIKey = nil
+            openAIInstructions = ""
             configuration = nil
             sessionClock = nil
             relaying = false
@@ -520,6 +534,7 @@ final class AudioPipeline: @unchecked Sendable {
         if openAIKey != nil {
             let status = openAILive?.status ?? (liveRouteFailed ? .failed : .idle)
             state.openAILiveStatus = relaying ? status : .idle
+            state.openAILiveInstruction = openAILive?.instructionStatus ?? .idle
             state.callerReady = caller != nil && status == .live
             state.agentReady = reply != nil && status == .live
         } else {
@@ -536,6 +551,7 @@ final class AudioPipeline: @unchecked Sendable {
         previousOpenAISample = nil
         lastLiveTick = nil
         state.openAILiveStatus = .idle
+        state.openAILiveInstruction = .idle
     }
 
     private func playLiveAudio(now: Double, frame: Int64) {

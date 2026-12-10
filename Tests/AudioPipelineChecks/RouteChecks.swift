@@ -44,7 +44,9 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
     }
 
     static func openAILiveWire() throws {
-        let start = try JSONSerialization.jsonObject(with: Data(OpenAILiveWire.start().utf8))
+        let goal = "배송 날짜를 확인한 뒤 금요일 오전이 가능한지 물어봐 줘."
+        let start = try JSONSerialization.jsonObject(
+            with: Data(OpenAILiveWire.start(instructions: goal).utf8))
         let envelope = start as? [String: Any]
         let config = envelope?["session"] as? [String: Any]
         let audio = config?["audio"] as? [String: Any]
@@ -54,6 +56,19 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
         try require(config?["store"] as? Bool == false, "Live storage must be disabled")
         try require(format?["type"] as? String == "audio/pcm", "Wrong Live audio encoding")
         try require(format?["rate"] as? Int == 24_000, "Wrong Live sample rate")
+        try require((config?["instructions"] as? String)?.hasSuffix(goal) == true, "Lost operator goal")
+        let midCall = try JSONSerialization.jsonObject(
+            with: Data(OpenAILiveWire.instruction("오전으로 물어봐 줘.", id: "test-2").utf8))
+        let instruction = midCall as? [String: Any]
+        try require(instruction?["type"] as? String == "session.instructions.append", "Wrong steering event")
+        try require(instruction?["content"] as? String == "오전으로 물어봐 줘.", "Lost steering text")
+        try require(instruction?["delegation_id"] is NSNull, "Steering must target the session")
+        let ack = try OpenAILiveEvent.decode(
+            #"{"type":"session.instructions.appended","client_event_id":"test-2"}"#, using: JSONDecoder())
+        let failure = try OpenAILiveEvent.decode(
+            #"{"type":"error","error":{"client_event_id":"test-2"}}"#, using: JSONDecoder())
+        try require(ack.clientEventId == "test-2", "Missing matching acknowledgment")
+        try require(failure.error?.clientEventId == "test-2", "Missing matching rejection")
 
         let pcm = OpenAILiveWire.monoPCM([1, 1, -1, -1, 0.5, -0.5, 1])
         try require(Array(pcm) == [255, 127, 0, 128, 0, 0], "Incorrect mono PCM16LE")

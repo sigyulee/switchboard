@@ -1,6 +1,214 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "live.initialInstructions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call instructions for OpenAI"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI에 줄 통화 지시사항"
+          }
+        }
+      }
+    },
+    "live.initialPlaceholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example: Ask when my order will arrive. Confirm the date before ending."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: 주문이 언제 도착하는지 물어보고, 날짜를 확인한 뒤 통화를 마쳐 줘."
+          }
+        }
+      }
+    },
+    "live.initialHelp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional. Sent to OpenAI when this call starts. Separate from the saved session notes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택 사항. 통화 시작 시 OpenAI에 전송되며, 저장용 세션 메모와는 별개입니다."
+          }
+        }
+      }
+    },
+    "live.instructionsTooLong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten the instructions to 4,000 UTF-8 bytes or less."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "통화 전 지시사항을 UTF-8 기준 4,000바이트 이하로 줄이세요."
+          }
+        }
+      }
+    },
+    "live.callInstructions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide the AI during the call"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "통화 중 AI에 추가 지시"
+          }
+        }
+      }
+    },
+    "live.callHelp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent as guidance to the AI, not played directly to the caller. The AI may use it in its next reply."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상대방에게 그대로 재생하지 않고 AI에 지시사항으로 전달합니다. AI가 다음 응답에 반영할 수 있습니다."
+          }
+        }
+      }
+    },
+    "live.callPlaceholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example: Ask if morning delivery is possible."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: 오전 배송이 가능한지도 물어봐 줘."
+          }
+        }
+      }
+    },
+    "live.sendInstruction": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send instruction to OpenAI"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI에 지시 보내기"
+          }
+        }
+      }
+    },
+    "live.instructionTooLong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten this instruction to 400 UTF-8 bytes or less."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가 지시를 UTF-8 기준 400바이트 이하로 줄이세요."
+          }
+        }
+      }
+    },
+    "live.instructionPending": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for OpenAI to acknowledge…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 수신 확인 대기 중…"
+          }
+        }
+      }
+    },
+    "live.instructionAccepted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI accepted the instruction."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI가 지시를 받았어요."
+          }
+        }
+      }
+    },
+    "live.instructionRejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The instruction was not accepted. Your draft is still here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지시가 접수되지 않았어요. 입력 내용은 남아 있어요."
+          }
+        }
+      }
+    },
+    "live.instructionUnconfirmed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt not confirmed. Check the conversation before sending it again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수신을 확인하지 못했어요. 다시 보내기 전에 통화 내용을 확인하세요."
+          }
+        }
+      }
+    },
     "live.agent": {
       "localizations": {
         "en": {
@@ -246,13 +454,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Caller audio will be sent to OpenAI even if local recording is off. Tell the caller an AI may respond and get any required consent before starting. API charges apply."
+            "value": "Caller audio and any typed AI instructions are sent to OpenAI even if local recording is off. Tell the caller an AI may respond and get any required consent before starting. API charges apply."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 녹음을 꺼도 상대방 음성은 OpenAI로 전송됩니다. 시작하기 전에 AI가 응답할 수 있음을 상대방에게 알리고 필요한 동의를 받으세요. API 요금이 부과됩니다."
+            "value": "로컬 녹음을 꺼도 상대방 음성과 입력한 AI 지시사항은 OpenAI로 전송됩니다. 시작하기 전에 AI가 응답할 수 있음을 상대방에게 알리고 필요한 동의를 받으세요. API 요금이 부과됩니다."
           }
         }
       }
