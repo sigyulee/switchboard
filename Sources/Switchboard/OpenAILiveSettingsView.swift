@@ -33,9 +33,9 @@ struct OpenAILiveSettingsView: View {
                     text: strings(model.hasOpenAIKey ? .liveKeySaved : .liveKeyNeeded),
                     kind: model.hasOpenAIKey ? .ready : .warning)
                 HStack {
-                    SecureField(strings(.liveAPIKey), text: $key)
+                    SecureField(strings(.liveApiKey), text: $key)
                         .textContentType(.password)
-                        .accessibilityLabel(strings(.liveAPIKey))
+                        .accessibilityLabel(strings(.liveApiKey))
                     Button(strings(.actionSave)) { save(key.trimmingCharacters(in: .whitespacesAndNewlines)) }
                         .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if model.hasOpenAIKey {
