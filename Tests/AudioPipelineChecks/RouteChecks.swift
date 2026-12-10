@@ -33,10 +33,39 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
             failures += 1
             print("FAIL: \(error)")
         }
+        do { try openAILiveWire() } catch {
+            failures += 1
+            print("FAIL: \(error)")
+        }
         if failures > 0 { exit(1) }
         print(
             "Pipeline capture errors, pause ownership, monitoring updates/gains, and recovered session navigation passed."
         )
+    }
+
+    static func openAILiveWire() throws {
+        let start = try JSONSerialization.jsonObject(with: Data(OpenAILiveWire.start().utf8))
+        let envelope = start as? [String: Any]
+        let config = envelope?["session"] as? [String: Any]
+        let audio = config?["audio"] as? [String: Any]
+        let format = audio?["format"] as? [String: Any]
+        try require(envelope?["type"] as? String == "session.start", "Wrong Live startup event")
+        try require(config?["model"] as? String == "gpt-live-1.1", "Wrong Live model")
+        try require(config?["store"] as? Bool == false, "Live storage must be disabled")
+        try require(format?["type"] as? String == "audio/pcm", "Wrong Live audio encoding")
+        try require(format?["rate"] as? Int == 24_000, "Wrong Live sample rate")
+
+        let pcm = OpenAILiveWire.monoPCM([1, 1, -1, -1, 0.5, -0.5, 1])
+        try require(Array(pcm) == [255, 127, 0, 128, 0, 0], "Incorrect mono PCM16LE")
+        let append = try JSONSerialization.jsonObject(with: Data(OpenAILiveWire.append(pcm).utf8))
+        let packet = append as? [String: Any]
+        try require(packet?["type"] as? String == "session.input_audio.append", "Wrong audio event")
+        try require(packet?["audio"] as? String == pcm.base64EncodedString(), "Wrong audio field")
+        var previous: Float?
+        let first = OpenAILiveWire.stereoPlayback(Data([0, 0]), previous: &previous)
+        let second = OpenAILiveWire.stereoPlayback(Data([0, 128]), previous: &previous)
+        try require(first == [0, 0, 0, 0], "Wrong stereo frame count")
+        try require(second == [-0.5, -0.5, -1, -1], "Resampling lost chunk boundary state")
     }
 
     static func monitoringGainsDoNotAffectRelay() async throws {

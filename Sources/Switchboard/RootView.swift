@@ -40,6 +40,14 @@ struct RootView: View {
             model.accessibilityAnnouncer.announce(
                 id: "audio.agent.error", message: error.map { strings.error($0) }, priority: .high)
         }
+        .onChange(of: model.audio.openAILiveStatus) { _, status in
+            if status == .live || status == .failed {
+                model.accessibilityAnnouncer.announce(
+                    id: "audio.openai.state",
+                    message: strings(status == .live ? .liveConnected : .liveFailed),
+                    priority: status == .failed ? .high : .medium)
+            }
+        }
         .onChange(of: model.transcript.error) { _, error in
             model.accessibilityAnnouncer.announce(id: "transcript.error", message: error, priority: .high)
         }

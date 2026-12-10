@@ -1,6 +1,310 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "live.agent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "응답 음성"
+          }
+        }
+      }
+    },
+    "live.agentSource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice source"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "응답 음성 소스"
+          }
+        }
+      }
+    },
+    "live.externalApp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External app"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "외부 앱"
+          }
+        }
+      }
+    },
+    "live.routing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Call routing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "통화 연결"
+          }
+        }
+      }
+    },
+    "live.routeReady": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "준비됨"
+          }
+        }
+      }
+    },
+    "live.routeNotReady": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not ready"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "준비 필요"
+          }
+        }
+      }
+    },
+    "live.apiKey": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI API key"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI API 키"
+          }
+        }
+      }
+    },
+    "live.keySaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API key saved in Keychain"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 키가 키체인에 저장됨"
+          }
+        }
+      }
+    },
+    "live.keyNeeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add an OpenAI API key in Settings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정에서 OpenAI API 키를 추가하세요."
+          }
+        }
+      }
+    },
+    "live.removeKey": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove key"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키 삭제"
+          }
+        }
+      }
+    },
+    "live.invalidKey": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an API key without spaces or line breaks."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공백이나 줄바꿈 없이 API 키를 입력하세요."
+          }
+        }
+      }
+    },
+    "live.keychainError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not update the API key in Keychain."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키체인의 API 키를 변경하지 못했어요."
+          }
+        }
+      }
+    },
+    "live.privacy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caller audio is sent to OpenAI during an active session. API charges apply. The API key is saved in your Mac’s Keychain."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션 중 상대방 음성이 OpenAI로 전송되며 API 요금이 부과됩니다. API 키는 이 Mac의 키체인에 저장됩니다."
+          }
+        }
+      }
+    },
+    "live.consentTitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start an OpenAI voice session?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 음성 세션을 시작할까요?"
+          }
+        }
+      }
+    },
+    "live.consentStart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start OpenAI session"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 세션 시작"
+          }
+        }
+      }
+    },
+    "live.consentDetail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caller audio will be sent to OpenAI even if local recording is off. Tell the caller an AI may respond and get any required consent before starting. API charges apply."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 녹음을 꺼도 상대방 음성은 OpenAI로 전송됩니다. 시작하기 전에 AI가 응답할 수 있음을 상대방에게 알리고 필요한 동의를 받으세요. API 요금이 부과됩니다."
+          }
+        }
+      }
+    },
+    "live.connecting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to OpenAI…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI에 연결 중…"
+          }
+        }
+      }
+    },
+    "live.connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI connected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 연결됨"
+          }
+        }
+      }
+    },
+    "live.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI audio stopped. Check your key, API access, and network, then pause and resume to reconnect."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 음성 연결이 중단됐어요. API 키·접근 권한·네트워크를 확인한 뒤 일시 정지 후 재개하세요."
+          }
+        }
+      }
+    },
     "action.ok": {
       "localizations": {
         "en": {

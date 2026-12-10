@@ -71,22 +71,24 @@ struct SetupView: View {
                             .disabled(model.preview)
                     }
                 }
-                Divider().padding(.leading, 44)
-                SetupRow(
-                    systemImage: "speaker.wave.2", title: strings(.setupChrome),
-                    detail: strings(.setupChromeHelp), status: audioAccessStatus,
-                    isError: model.captureAccessIssue != nil
-                ) {
-                    if model.captureAccessRequested {
-                        Button(strings(.setupManageAccess)) { model.openAudioPrivacy() }.disabled(
-                            model.preview)
-                    } else {
-                        Button(strings(.setupRequestAudio)) { model.requestAgentAccess() }
-                            .disabled(model.preview || model.captureRequestInProgress)
+                if !model.usesOpenAILive {
+                    Divider().padding(.leading, 44)
+                    SetupRow(
+                        systemImage: "speaker.wave.2", title: strings(.setupChrome),
+                        detail: strings(.setupChromeHelp), status: audioAccessStatus,
+                        isError: model.captureAccessIssue != nil
+                    ) {
+                        if model.captureAccessRequested {
+                            Button(strings(.setupManageAccess)) { model.openAudioPrivacy() }.disabled(
+                                model.preview)
+                        } else {
+                            Button(strings(.setupRequestAudio)) { model.requestAgentAccess() }
+                                .disabled(model.preview || model.captureRequestInProgress)
+                        }
                     }
                 }
             }
-            if let issue = model.captureAccessIssue {
+            if !model.usesOpenAILive, let issue = model.captureAccessIssue {
                 InlineIssueView(message: strings(issue.message), details: issue.details)
             }
         }
@@ -163,6 +165,7 @@ struct SettingsView: View {
             }
             .accessibilityLabel(strings(.settingsLanguage))
             Divider()
+            OpenAILiveSettingsView(model: model)
             ApplicationSelectionView(model: model)
             InputOutputGuide(expanded: $model.showInputOutputGuide)
             Divider()

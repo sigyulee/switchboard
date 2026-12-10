@@ -7,6 +7,12 @@ both sides, adjust their volumes independently, and record the conversation.
 
 Verified with **gpt-live-1** on ChatGPT Desktop or Web. I personally recommend it.
 
+## OpenAI voice mode (optional)
+
+In **Settings → Voice source**, choose **OpenAI · gpt-live-1.1** and save your own API project key. Route the call app to the existing **Caller → Switchboard** output and **Agent → Caller** input, then start a session and confirm cloud audio. No separate agent app or app-audio capture access is needed for this mode. External app mode remains the default on launch.
+
+Caller audio goes to OpenAI while connected, even if local recording is disabled. Obtain any necessary caller consent and use the mode only with a key you control. The key is stored in macOS Keychain, not in preferences, recordings, or source. [API billing](https://developers.openai.com/api/docs/models/gpt-live-1.1) is separate from ChatGPT. Pausing or ending cuts off the connection; resuming starts a new voice context. Switchboard captions and saved transcripts still use the existing local pipeline. See [testing and limitations](docs/OPENAI-LIVE.md).
+
 ## Demo
 
 https://github.com/user-attachments/assets/91bf5e9e-8db5-485c-8639-07a152ea269a
