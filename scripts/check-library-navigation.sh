@@ -32,6 +32,7 @@ if not audio_objects:
     sys.exit(f'Missing AudioRealtime build artifacts; build BridgeChecks in {sys.argv[1]} first.')
 sources = [
     'AppModel', 'AppStorageDirectories', 'OperationIssue', 'AppTypography', 'AccessibilitySupport', 'AppAudioTap', 'ApplicationCatalog', 'AudioEndpoint', 'AudioPipeline',
+    'OpenAILiveKey', 'OpenAILiveSession',
     'CallerRouteObserver', 'CapturePermissionRequest', 'DefaultInputLease', 'DeviceCatalog',
     'LegacyInstallation', 'Localization', 'MicrophoneAccess', 'PlaybackController', 'PrivilegedInstaller',
     'ProcessTapConfiguration', 'SessionActions', 'SessionController', 'StoredProcessingController',

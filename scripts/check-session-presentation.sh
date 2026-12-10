@@ -27,7 +27,7 @@ for target in ['BridgeCore', 'RecorderKit', 'TranscriptKit']:
     if not target_objects or not (binary / 'Modules' / (target + '.swiftmodule')).is_file():
         sys.exit(f'Missing {target} build artifacts; build BridgeChecks in {sys.argv[1]} first.')
     objects.extend(map(str, target_objects))
-sources = ['AudioPipeline', 'SessionController', 'DeviceCatalog', 'ApplicationCatalog', 'Localization', 'TextKey']
+sources = ['AudioPipeline', 'OpenAILiveSession', 'SessionController', 'DeviceCatalog', 'ApplicationCatalog', 'Localization', 'TextKey']
 executable = temporary / 'PresentationChecks'
 subprocess.run([
     'xcrun', 'swiftc', '-swift-version', '6', '-parse-as-library',
