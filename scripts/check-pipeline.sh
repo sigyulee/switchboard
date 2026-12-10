@@ -19,7 +19,7 @@ binary = Path('.build/arm64-apple-macosx') / sys.argv[1]
 temporary = Path(sys.argv[2])
 objects = [str(p) for target in ['BridgeCore', 'RecorderKit', 'TranscriptKit']
            for p in sorted((binary / (target + '.build')).glob('*.swift.o'))]
-sources = ['AudioPipeline', 'SessionController', 'DeviceCatalog', 'ApplicationCatalog', 'Localization', 'TextKey']
+sources = ['AudioPipeline', 'OpenAILiveSession', 'SessionController', 'DeviceCatalog', 'ApplicationCatalog', 'Localization', 'TextKey']
 subprocess.run([
     'xcrun', 'swiftc', '-swift-version', '6', '-parse-as-library',
     '-target', 'arm64-apple-macosx26.0', '-module-cache-path', '.build/clang-cache',

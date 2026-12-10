@@ -11,6 +11,8 @@ struct PipelineSnapshot: Sendable, Equatable {
     var callerReady = false
     var agentReady = false
     var monitorReady = false
+    var openAILiveStatus: OpenAILiveStatus = .idle
+    var openAILiveInstruction: OpenAILiveInstructionStatus = .idle
     var callerLevel: Float = 0
     var agentLevel: Float = 0
     var callerWaveform = [Float](repeating: 0, count: LiveWaveformHistory.count)
@@ -42,6 +44,13 @@ final class AudioPipeline: @unchecked Sendable {
     private var configuration: PipelineConfiguration?
     private var caller: AudioEndpoint?
     private var agent: AudioEndpoint?
+    private var openAIKey: String?
+    private var openAIInstructions = ""
+    private var openAILive: OpenAILiveSession?
+    private var openAIInputConverter: SampleConverter?
+    private var previousOpenAISample: Float?
+    private var lastLiveTick: Double?
+    private var liveRouteFailed = false
     private var agentInput: AudioEndpoint?
     private var reply: AudioEndpoint?
     private var monitor: AudioEndpoint?
@@ -146,12 +155,13 @@ final class AudioPipeline: @unchecked Sendable {
                 } catch { callerCaptureError = AppFailure(error) }
             }
         }
-        if tap?.target != next.agentTarget || agent?.needsRestart == true {
+        let target = openAIKey == nil ? next.agentTarget : nil
+        if tap?.target != target || agent?.needsRestart == true {
             agent = nil
             tap = nil
             agentCaptureError = nil
         }
-        if let target = next.agentTarget, tap == nil {
+        if let target, tap == nil {
             do {
                 let newTap = AppAudioTap(target: target)
                 try newTap.start()
@@ -160,7 +170,8 @@ final class AudioPipeline: @unchecked Sendable {
                 agentCaptureError = nil
             } catch { agentCaptureError = AppFailure(error) }
         }
-        configureOutput(&agentInput, id: next.agentInputID, failure: &callerOutputError)
+        configureOutput(
+            &agentInput, id: openAIKey == nil ? next.agentInputID : nil, failure: &callerOutputError)
         configureOutput(&reply, id: next.replyID, failure: &agentOutputError)
         if monitor?.deviceID != next.monitorID || monitor?.needsRestart == true {
             lastMonitorFrame = nil
@@ -168,8 +179,20 @@ final class AudioPipeline: @unchecked Sendable {
         configureOutput(&monitor, id: next.monitorID, failure: &state.monitorError)
         state.callerError = callerCaptureError ?? callerOutputError
         state.agentError = agentCaptureError ?? agentOutputError
-        state.callerReady = caller != nil && agentInput != nil
-        state.agentReady = agent != nil && reply != nil
+        if let key = openAIKey {
+            if caller == nil || reply == nil {
+                if openAILive != nil { liveRouteFailed = true }
+                closeLive()
+            } else if openAILive == nil && !liveRouteFailed {
+                if let converter = try? SampleConverter(from: PCM.rate, to: OpenAILiveWire.rate) {
+                    openAIInputConverter = converter
+                    openAILive = OpenAILiveSession(key: key, instructions: openAIInstructions)
+                } else {
+                    liveRouteFailed = true
+                }
+            }
+        }
+        updateRouteReadiness()
         state.monitorReady = monitor != nil
         publish()
     }
@@ -204,7 +227,10 @@ final class AudioPipeline: @unchecked Sendable {
         }
     }
 
-    func startSession(directory: URL, manifest: RecordingManifest) async throws {
+    func startSession(
+        directory: URL, manifest: RecordingManifest, openAIKey: String? = nil,
+        openAIInstructions: String = ""
+    ) async throws {
         var timebase = mach_timebase_info_data_t()
         guard mach_timebase_info(&timebase) == KERN_SUCCESS else { throw MediaFailure.invalidBuffer }
         let hostBefore = sb_host_time()
@@ -226,6 +252,8 @@ final class AudioPipeline: @unchecked Sendable {
         _ = try await files.run { try recorder.start(directory: directory, manifest: manifest) }
         await work.complete { [self] in
             self.recorder = recorder
+            self.openAIKey = openAIKey
+            self.openAIInstructions = openAIInstructions
             sessionID = id
             sessionClock = clock
             acceptingAfter = sb_host_seconds(sb_host_time())
@@ -241,6 +269,7 @@ final class AudioPipeline: @unchecked Sendable {
         await work.complete { [self] in
             let frame = elapsedFrame()
             if self.relaying != relaying {
+                liveRouteFailed = false
                 acceptingAfter = sb_host_seconds(sb_host_time())
                 callerTimeline = StereoTimeline()
                 agentTimeline = StereoTimeline()
@@ -252,6 +281,13 @@ final class AudioPipeline: @unchecked Sendable {
             self.recording = relaying && recording
             applyConfiguration()
             return frame
+        }
+    }
+
+    func sendOpenAIInstruction(_ content: String, id: String) async -> Bool {
+        await work.complete { [self] in
+            guard relaying, let openAILive else { return false }
+            return openAILive.offerInstruction(content, id: id)
         }
     }
 
@@ -335,6 +371,9 @@ final class AudioPipeline: @unchecked Sendable {
             let result = (recorder, durationFrames ?? elapsedFrame())
             recorder = nil
             sessionID = nil
+            openAIKey = nil
+            openAIInstructions = ""
+            configuration = nil
             sessionClock = nil
             relaying = false
             recording = false
@@ -355,6 +394,7 @@ final class AudioPipeline: @unchecked Sendable {
     }
 
     private func releaseEndpoints() {
+        closeLive()
         agent = nil
         tap = nil
         caller = nil
@@ -412,6 +452,7 @@ final class AudioPipeline: @unchecked Sendable {
             == .sleep
         {
             acceptingAfter = sb_host_seconds(hostAfter)
+            if openAILive != nil { liveRouteFailed = true }
             releaseEndpoints()
             applyConfiguration()
         }
@@ -421,6 +462,10 @@ final class AudioPipeline: @unchecked Sendable {
         state.agentLevel *= 0.85
         consume(caller, side: .caller)
         consume(agent, side: .agent)
+        if relaying, openAIKey != nil {
+            playLiveAudio(now: now, frame: frame)
+            updateRouteReadiness()
+        }
         state.callerWaveform = callerWaveform.samples(endingAt: now)
         state.agentWaveform = agentWaveform.samples(endingAt: now)
         if let monitor, let configuration {
@@ -455,42 +500,24 @@ final class AudioPipeline: @unchecked Sendable {
                     let frame = sessionClock?.frame(forHostTime: packet.hostTime),
                     frame > -Int64(packet.samples.count / 2)
                 else { continue }
-                let start = Int64(((seconds - origin) * PCM.rate).rounded())
-                let level = packet.samples.reduce(Float(0)) { max($0, abs($1)) }
-                if side == .caller {
-                    callerWaveform.insert(peak: level, seconds: seconds)
-                    callerTimeline.insert(packet.samples, at: start)
-                    state.callerLevel = max(state.callerLevel, level)
-                    try agentInput?.push(packet.samples)
-                } else {
-                    agentWaveform.insert(peak: level, seconds: seconds)
-                    agentTimeline.insert(packet.samples, at: start)
-                    state.agentLevel = max(state.agentLevel, level)
-                    try reply?.push(packet.samples)
-                }
                 let skip = min(packet.samples.count / 2, Int(max(0, -frame)))
                 let samples = Array(packet.samples.dropFirst(skip * 2))
                 guard !samples.isEmpty else { continue }
-                let position = max(0, frame)
-                if recording, let recorder,
-                    !recorder.append(side: side, samples: samples, frame: position)
-                {
-                    recording = false
-                    state.recordingError = .media(.overrun)
-                }
-                if transcriptFeeds != nil || transcriptHistory != nil {
-                    for offset in stride(from: 0, to: samples.count, by: 9600) {
-                        let chunk = Array(samples[offset..<min(offset + 9600, samples.count)])
-                        let packet = try TimedAudio(
-                            side: side, samples: chunk, startFrame: position + Int64(offset / 2))
-                        if let transcriptFeeds, let trimmed = packet.after(transcriptAfterFrame[side] ?? 0) {
-                            _ = transcriptFeeds.append(
-                                side: side, samples: trimmed.samples, startFrame: trimmed.startFrame)
-                        } else {
-                            transcriptHistory?.append(packet)
+                if side == .caller {
+                    if openAIKey != nil {
+                        if let live = openAILive, live.status == .live, let converter = openAIInputConverter {
+                            let converted = try converter.convert(samples)
+                            live.offer(OpenAILiveWire.monoPCM(converted))
                         }
+                    } else {
+                        try agentInput?.push(packet.samples)
                     }
+                } else {
+                    try reply?.push(packet.samples)
                 }
+                try publishAudio(
+                    side: side, samples: samples, seconds: seconds + Double(skip) / PCM.rate,
+                    frame: max(0, frame))
             }
             let status = sb_endpoint_error(endpoint.handle)
             if status != 0 { throw AudioFailure(operation: .errorInputInterrupted, code: status) }
@@ -499,6 +526,76 @@ final class AudioPipeline: @unchecked Sendable {
                 state.callerError = AppFailure(error)
             } else {
                 state.agentError = AppFailure(error)
+            }
+        }
+    }
+
+    private func updateRouteReadiness() {
+        if openAIKey != nil {
+            let status = openAILive?.status ?? (liveRouteFailed ? .failed : .idle)
+            state.openAILiveStatus = relaying ? status : .idle
+            state.openAILiveInstruction = openAILive?.instructionStatus ?? .idle
+            state.callerReady = caller != nil && status == .live
+            state.agentReady = reply != nil && status == .live
+        } else {
+            state.openAILiveStatus = .idle
+            state.callerReady = caller != nil && agentInput != nil
+            state.agentReady = agent != nil && reply != nil
+        }
+    }
+
+    private func closeLive() {
+        openAILive?.close()
+        openAILive = nil
+        openAIInputConverter = nil
+        previousOpenAISample = nil
+        lastLiveTick = nil
+        state.openAILiveStatus = .idle
+        state.openAILiveInstruction = .idle
+    }
+
+    private func playLiveAudio(now: Double, frame: Int64) {
+        guard let live = openAILive, live.status == .live, let reply else { return }
+        let step = max(0, min(0.025, lastLiveTick.map { now - $0 } ?? 0.010))
+        lastLiveTick = now
+        let data = live.drain(bytes: Int((step * OpenAILiveWire.rate).rounded()) * 2)
+        let samples = OpenAILiveWire.stereoPlayback(data, previous: &previousOpenAISample)
+        guard !samples.isEmpty else {
+            previousOpenAISample = nil
+            return
+        }
+        do {
+            try reply.push(samples)
+            try publishAudio(side: .agent, samples: samples, seconds: now, frame: frame)
+        } catch { state.agentError = AppFailure(error) }
+    }
+
+    private func publishAudio(side: AudioSide, samples: [Float], seconds: Double, frame: Int64) throws {
+        let start = Int64(((seconds - origin) * PCM.rate).rounded())
+        let level = samples.reduce(Float(0)) { max($0, abs($1)) }
+        if side == .caller {
+            callerWaveform.insert(peak: level, seconds: seconds)
+            callerTimeline.insert(samples, at: start)
+            state.callerLevel = max(state.callerLevel, level)
+        } else {
+            agentWaveform.insert(peak: level, seconds: seconds)
+            agentTimeline.insert(samples, at: start)
+            state.agentLevel = max(state.agentLevel, level)
+        }
+        if recording, let recorder, !recorder.append(side: side, samples: samples, frame: frame) {
+            recording = false
+            state.recordingError = .media(.overrun)
+        }
+        if transcriptFeeds != nil || transcriptHistory != nil {
+            for offset in stride(from: 0, to: samples.count, by: 9600) {
+                let chunk = Array(samples[offset..<min(offset + 9600, samples.count)])
+                let packet = try TimedAudio(side: side, samples: chunk, startFrame: frame + Int64(offset / 2))
+                if let transcriptFeeds, let trimmed = packet.after(transcriptAfterFrame[side] ?? 0) {
+                    _ = transcriptFeeds.append(
+                        side: side, samples: trimmed.samples, startFrame: trimmed.startFrame)
+                } else {
+                    transcriptHistory?.append(packet)
+                }
             }
         }
     }

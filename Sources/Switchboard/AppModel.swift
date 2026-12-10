@@ -50,6 +50,34 @@ import RecorderKit
     private(set) var agentCaptureError: AppFailure?
     var callerRunning = false
     var agentRunning = false
+    var usesOpenAILive = false
+    var hasOpenAIKey = false
+    var showLiveConsent = false
+    var openAIInstructions = ""
+
+    var agentName: String {
+        usesOpenAILive ? OpenAILiveWire.model : routeProfile?.agent.name ?? strings(.liveAgent)
+    }
+
+    func selectOpenAILive(_ enabled: Bool) {
+        guard !preview, !session.hasSession, !starting else { return }
+        usesOpenAILive = enabled
+        if enabled { hasOpenAIKey = (try? OpenAILiveKey.load()) != nil }
+        refresh()
+    }
+
+    func sendOpenAIInstruction(_ content: String, id: String) async -> Bool {
+        guard usesOpenAILive, session.running, !content.isEmpty, content.utf8.count <= 400 else {
+            return false
+        }
+        return await pipeline.sendOpenAIInstruction(content, id: id)
+    }
+
+    func updateOpenAIKey(_ value: String?) throws {
+        guard !preview, !session.hasSession, !starting else { return }
+        if let value { try OpenAILiveKey.save(value) } else { try OpenAILiveKey.remove() }
+        hasOpenAIKey = value != nil
+    }
     var suspended: Bool { session.paused }
     var installing = false
     var stopping: Bool { session.busy }
@@ -111,7 +139,8 @@ import RecorderKit
         preview
             || (session.state == nil && !starting && !installing && !requiresSetup
                 && !needsRecordingFolderSetup && !recordingFolderBusy
-                && agentRunning && callerRunning)
+                && agentRunning && callerRunning
+                && (!usesOpenAILive || (hasOpenAIKey && openAIInstructions.utf8.count <= 4_000)))
     }
     var canOpenSessionFile: Bool { !starting && !endingSession }
 
@@ -120,7 +149,9 @@ import RecorderKit
     var replyDevice: AudioDevice? { devices.first { $0.uid == AudioDevices.replyUID && $0.alive } }
     var agentInputDevice: AudioDevice? { devices.first { $0.uid == AudioDevices.agentInputUID && $0.alive } }
     var driversReady: Bool { callerDevice != nil && replyDevice != nil && agentInputDevice != nil }
-    var requiresSetup: Bool { !driversReady || !microphoneAllowed || !captureAccessRequested }
+    var requiresSetup: Bool {
+        !driversReady || !microphoneAllowed || (!usesOpenAILive && !captureAccessRequested)
+    }
     var microphoneAllowed: Bool { microphoneAccess.allowed }
     var isRecording: Bool { session.recording }
     var libraryAccess: RecordingLibraryAccess {
@@ -300,7 +331,7 @@ import RecorderKit
         devices = AudioDevices.all()
         if let profile = routeProfile {
             callerRunning = ApplicationCatalog.isRunning(profile.caller)
-            agentRunning = ApplicationCatalog.isRunning(profile.agent)
+            agentRunning = usesOpenAILive || ApplicationCatalog.isRunning(profile.agent)
         } else {
             callerRunning = false
             agentRunning = false
@@ -310,7 +341,7 @@ import RecorderKit
         if preferredUID.isEmpty, let airPods = outputs.first(where: \.airPods) { preferredUID = airPods.uid }
         if let preferredDevice { defaults.set(preferredDevice.name, forKey: "monitorName") }
         if session.active, driversReady, microphoneAllowed, !installing, let profile = routeProfile {
-            do { try lease.maintain(devices: devices) } catch {
+            do { if !usesOpenAILive { try lease.maintain(devices: devices) } } catch {
                 errorMessage = strings.error(error)
                 if session.running && !masterBusy { Task { await pause(reason: .routeFailure) } }
                 return
@@ -318,7 +349,7 @@ import RecorderKit
             pipeline.configure(
                 callerID: callerDevice?.id, agentInputID: agentInputDevice?.id, replyID: replyDevice?.id,
                 monitorID: monitorDevice?.id,
-                agentTarget: captureAccessRequested
+                agentTarget: !usesOpenAILive && captureAccessRequested
                     ? ApplicationCatalog.audioTarget(for: profile.agent) : nil,
                 callerVolume: Float(callerVolume), agentVolume: Float(agentVolume))
             if session.running, !session.busy, !masterBusy, let id = session.state?.id {
@@ -536,7 +567,7 @@ import RecorderKit
         await playback.stopAndWait()
     }
 
-    func startSession() {
+    func startSession(allowCloudAudio: Bool = false) {
         if preview {
             let id = UUID()
             transcript.clearForNewSession(id: id)
@@ -549,19 +580,37 @@ import RecorderKit
             return
         }
         guard canStartSession else { return }
+        if usesOpenAILive && !allowCloudAudio {
+            showLiveConsent = true
+            return
+        }
+        let instructions =
+            usesOpenAILive ? openAIInstructions.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         let title = sessionName.trimmingCharacters(in: .whitespacesAndNewlines)
         let id = UUID()
         transcript.clearForNewSession(id: id)
         sessionStartTask = Task {
             defer { sessionStartTask = nil }
             do {
+                let key: String?
+                if usesOpenAILive {
+                    guard allowCloudAudio, let saved = try OpenAILiveKey.load() else {
+                        hasOpenAIKey = false
+                        errorMessage = strings(.liveKeyNeeded)
+                        return
+                    }
+                    key = saved
+                } else {
+                    key = nil
+                }
                 await storedProcessing.pause()
-                try lease.maintain(devices: devices)
+                if !usesOpenAILive { try lease.maintain(devices: devices) }
                 callerRouteObserver.reset()
                 try await session.start(
                     id: id,
                     name: title.isEmpty ? Date.now.formatted(date: .abbreviated, time: .shortened) : title,
-                    description: sessionDescription)
+                    description: sessionDescription, openAIKey: key, openAIInstructions: instructions)
+                openAIInstructions = ""
                 refresh()
             } catch {
                 let message = strings.error(error)

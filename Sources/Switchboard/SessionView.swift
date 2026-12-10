@@ -27,21 +27,39 @@ struct SessionHomeView: View {
                     .sessionInput()
             }
             VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 12) {
-                    application(model.routeProfile?.caller.name ?? strings(.roleCaller), icon: "phone")
-                    Image(systemName: "arrow.left.arrow.right").foregroundStyle(.tertiary)
-                    application(model.routeProfile?.agent.name ?? "Agent", icon: "waveform")
-                    Spacer(minLength: 8)
-                    IconButton("slider.horizontal.3", label: strings(.settingsApplications)) {
+                HStack {
+                    Text(strings(.liveRouting)).font(typography.section).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button {
                         model.showSettings = true
+                    } label: {
+                        Label(strings(.actionSetup), systemImage: "slider.horizontal.3")
                     }
+                    .buttonStyle(.bordered)
+                }
+                HStack(alignment: .top, spacing: 12) {
+                    routeCard(
+                        title: strings(.roleCaller),
+                        name: model.routeProfile?.caller.name ?? strings(.settingsChooseApplication),
+                        icon: "phone", ready: model.callerRunning)
+                    routeCard(
+                        title: strings(.liveAgent), name: model.agentName,
+                        icon: model.usesOpenAILive ? "cloud" : "waveform",
+                        ready: model.usesOpenAILive ? model.hasOpenAIKey : model.agentRunning)
+                }
+                if model.usesOpenAILive {
+                    OpenAILiveInitialInstructions(text: $model.openAIInstructions)
+                    Text(strings(model.hasOpenAIKey ? .livePrivacy : .liveKeyNeeded))
+                        .font(typography.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Divider()
                 ListeningView(model: model)
             }.padding(20).background(
                 Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
             HStack(spacing: 16) {
-                Text(strings(startHelp))
+                Text(strings(model.usesOpenAILive && !model.hasOpenAIKey ? .liveKeyNeeded : startHelp))
                     .font(typography.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
@@ -58,13 +76,31 @@ struct SessionHomeView: View {
                 .buttonStyle(.borderedProminent).controlSize(.large)
                 .fixedSize()
                 .disabled(
-                    model.installing || model.starting || (!model.requiresSetup && !model.canStartSession))
+                    model.installing || model.starting || (!model.requiresSetup && !model.canStartSession)
+                )
+                .confirmationDialog(
+                    strings(.liveConsentTitle), isPresented: $model.showLiveConsent, titleVisibility: .visible
+                ) {
+                    Button(strings(.liveConsentStart)) { model.startSession(allowCloudAudio: true) }
+                    Button(strings(.actionCancel), role: .cancel) {}
+                } message: {
+                    Text(strings(.liveConsentDetail))
+                }
             }.padding(.horizontal, 20)
         }.frame(maxWidth: 720).frame(maxWidth: .infinity)
     }
 
-    private func application(_ name: String, icon: String) -> some View {
-        Label(name, systemImage: icon).font(typography.row)
+    private func routeCard(title: String, name: String, icon: String, ready: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: icon).font(typography.caption).foregroundStyle(.secondary)
+            Text(name).font(typography.row).fixedSize(horizontal: false, vertical: true)
+            AccessibleStatusLabel(
+                text: strings(ready ? .liveRouteReady : .liveRouteNotReady),
+                kind: ready ? .ready : .inactive)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -105,9 +141,21 @@ struct ActiveSessionView: View {
                             callerState: audioPresentation(for: .caller),
                             agentState: audioPresentation(for: .agent),
                             callerName: model.routeProfile?.caller.name,
-                            agentName: model.routeProfile?.agent.name
+                            agentName: model.agentName
                         )
                         .padding(.vertical, 12)
+                        if model.usesOpenAILive && !model.session.paused {
+                            let status = model.audio.openAILiveStatus
+                            AccessibleStatusLabel(
+                                text: strings(
+                                    status == .live
+                                        ? .liveConnected
+                                        : status == .failed ? .liveFailed : .liveConnecting),
+                                kind: status == .live ? .ready : status == .failed ? .error : .progress)
+                        }
+                        if model.usesOpenAILive {
+                            OpenAILiveCallInstructions(model: model)
+                        }
                         if let error = model.audio.callerError {
                             Label(
                                 strings(.roleCaller) + ": " + strings.error(error),
@@ -207,7 +255,10 @@ struct ApplicationSelectionView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(strings(.settingsApplications)).font(typography.section)
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
-                selection(title: "Agent", application: model.routeProfile?.agent, forAgent: true)
+                if !model.usesOpenAILive {
+                    selection(
+                        title: strings(.liveAgent), application: model.routeProfile?.agent, forAgent: true)
+                }
                 selection(
                     title: strings(.roleCaller), application: model.routeProfile?.caller, forAgent: false)
             }
